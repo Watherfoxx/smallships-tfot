@@ -121,6 +121,16 @@ public class Cannon extends Entity { // why is this an entity??
     private void setCoolDown() {
         this.coolDown = 50;
     }
+
+    public boolean fireIndividual(LivingEntity gunner, Vec3 direction, double pitch) {
+        if (this.level.isClientSide || this.coolDown > 0
+                || !(this.ship instanceof Cannonable cannonable) || !cannonable.canShoot()) return false;
+        this.updatePosition();
+        this.shoot(direction, pitch, gunner, 2.6D, 1.0D);
+        this.resetTimer();
+        this.setCoolDown();
+        return true;
+    }
     public void shoot(){
         LivingEntity driverEntity = (LivingEntity) ship.getControllingPassenger();
         if (driverEntity == null) return;
@@ -141,6 +151,7 @@ public class Cannon extends Entity { // why is this an entity??
             CannonBallEntity cannonBallEntity = driverEntity instanceof LivingEntity livingEntity
                     ? new CannonBallEntity(this.level, livingEntity, this.getX(), this.getY() + 1, this.getZ())
                     : new CannonBallEntity(this.level, driverEntity, this.getX(), this.getY() + 1, this.getZ());
+            cannonBallEntity.setFiringShip(this.ship);
             cannonBallEntity.shoot(shootVec.x(), yShootVec, shootVec.z(), (float) speed, (float) accuracy);
             this.level.addFreshEntity(cannonBallEntity);
             ship.playSound(SoundEvents.TNT_PRIMED, 1.0F, 1.0F / (0.4F + 1.2F) + 0.5F);

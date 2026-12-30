@@ -162,12 +162,16 @@ public abstract class  ShipRenderer<T extends Ship> extends EntityRenderer<T> {
             Cannon cannon = new Cannon(cannonShipEntity.self(), cannonShipEntity.getCannonPosition(i));
 
             poseStack.pushPose();
-            poseStack.mulPose(Axis.YN.rotationDegrees(this.getCannonAngleOffset() + cannon.getAngle()));
+            if (!this.translateCannonBeforeRotation())
+                poseStack.mulPose(Axis.YN.rotationDegrees(this.getCannonAngleOffset() + cannon.getAngle()));
             float positionScale = this.getCannonRenderPositionScale();
             poseStack.translate(
                     this.getRenderedCannonLateralOffset(cannon) * positionScale,
                     (-cannon.getOffsetY() + getCannonHeightOffset()) * positionScale,
-                    -cannon.getOffsetZ() * positionScale);
+                    this.getRenderedCannonLongitudinalOffset(cannon) * positionScale);
+
+            if (this.translateCannonBeforeRotation())
+                poseStack.mulPose(Axis.YN.rotationDegrees(this.getCannonAngleOffset() + cannon.getAngle()));
 
             poseStack.scale(0.6F, 0.6F, 0.6F);
 
@@ -208,6 +212,14 @@ public abstract class  ShipRenderer<T extends Ship> extends EntityRenderer<T> {
     /** Cancels renderer model scaling for ships authored directly in world proportions. */
     protected float getCannonRenderPositionScale() {
         return 1.0F;
+    }
+
+    protected boolean translateCannonBeforeRotation() {
+        return false;
+    }
+
+    protected double getRenderedCannonLongitudinalOffset(Cannon cannon) {
+        return -cannon.getOffsetZ();
     }
 
     protected double getRenderedCannonLateralOffset(Cannon cannon) {

@@ -36,6 +36,35 @@ final class PirateShipAi {
     private PirateShipAi() {
     }
 
+    static boolean expireBeforeTick(Ship ship, int legacySunkenTicks) {
+        long now = ship.level().getGameTime();
+        var config = com.talhanation.smallships.config.GhostShipsConfig.forShip(ship);
+        boolean resumed = ship.aiCheckExpiryAfterLoad
+                || ship.aiLastExpiryTick >= 0 && now > ship.aiLastExpiryTick + 1;
+        ship.aiCheckExpiryAfterLoad = false;
+        ship.aiLastExpiryTick = now;
+        // Legacy entities get their remaining delay on first load: their past unload
+        // duration is unknowable, but subsequent unloads preserve the absolute deadline.
+        if (ship.isSunken() && ship.aiWreckDeadline < 0) {
+            ship.aiWreckDeadline = GhostExpiry.deadline(now, config.despawnSeconds, legacySunkenTicks);
+        }
+        if (ship.aiIdleDeadline < 0) {
+            ship.aiIdleDeadline = GhostExpiry.deadline(now, config.combatIdleSeconds, ship.aiCombatIdleTicks)
+                    + (ship.aiState == STATE_EMERGING ? Math.max(0, EMERGENCE_TICKS - ship.aiStateTicks) : 0);
+        }
+        if (ship.aiState == STATE_DIVING && ship.aiDiveDeadline < 0) {
+            ship.aiDiveDeadline = now + Math.max(0, DIVE_TICKS - ship.aiStateTicks);
+        }
+        boolean expired = GhostExpiry.shouldDiscard(now, resumed, ship.isSunken(), ship.aiLootDropped,
+                ship.aiState == STATE_DIVING, ship.aiIdleDeadline, ship.aiDiveDeadline, ship.aiWreckDeadline);
+        if (expired) {
+            // Discard, not destroy: expiry must never create rewards.
+            ship.discard();
+            return true;
+        }
+        return false;
+    }
+
     static void tick(Ship ship) {
         if (!(ship.level() instanceof ServerLevel level)) {
             return;
@@ -64,7 +93,7 @@ final class PirateShipAi {
         double detectionRange = com.talhanation.smallships.config.GhostShipsConfig.general().detectionRange;
         Player target = findNearestPlayer(level, ship, detectionRange, true);
         if (target == null) {
-            if (++ship.aiCombatIdleTicks >= com.talhanation.smallships.config.GhostShipsConfig.forShip(ship).combatIdleSeconds * 20) {
+            if (GhostExpiry.expired(level.getGameTime(), ship.aiIdleDeadline)) {
                 beginDive(ship);
                 tickDive(ship, level);
                 PirateCaptain.tick(ship, null);
@@ -72,6 +101,8 @@ final class PirateShipAi {
             }
         } else {
             ship.aiCombatIdleTicks = 0;
+            ship.aiIdleDeadline = GhostExpiry.deadline(level.getGameTime(),
+                    com.talhanation.smallships.config.GhostShipsConfig.forShip(ship).combatIdleSeconds, 0);
         }
 
         PirateCaptain.tick(ship, target);
@@ -83,6 +114,8 @@ final class PirateShipAi {
         ship.aiState = STATE_EMERGING;
         ship.aiStateTicks = 0;
         ship.aiCombatIdleTicks = 0;
+        ship.aiIdleDeadline = GhostExpiry.deadline(ship.level().getGameTime(),
+                com.talhanation.smallships.config.GhostShipsConfig.forShip(ship).combatIdleSeconds, 0) + EMERGENCE_TICKS;
         ship.aiSurfaceY = surfaceY;
         ship.setGhostPitch(0.0F);
         ship.setPos(ship.getX(), surfaceY - TRANSITION_DEPTH, ship.getZ());
@@ -93,6 +126,7 @@ final class PirateShipAi {
     private static void beginDive(Ship ship) {
         ship.aiState = STATE_DIVING;
         ship.aiStateTicks = 0;
+        ship.aiDiveDeadline = ship.level().getGameTime() + DIVE_TICKS;
         ship.aiSurfaceY = Math.max(ship.aiSurfaceY, ship.getY());
         stop(ship);
     }
@@ -158,7 +192,8 @@ final class PirateShipAi {
                     SoundEvents.CONDUIT_DEACTIVATE, SoundSource.HOSTILE, 2.0F, 0.7F);
         }
 
-        double progress = Math.min(++ship.aiStateTicks / (double) DIVE_TICKS, 1.0D);
+        ship.aiStateTicks++;
+        double progress = Mth.clamp(1.0D - (ship.aiDiveDeadline - level.getGameTime()) / (double) DIVE_TICKS, 0, 1);
         double easedProgress = smoothStep(progress);
         ship.setPos(ship.getX(), ship.aiSurfaceY - TRANSITION_DEPTH * easedProgress, ship.getZ());
         stop(ship);

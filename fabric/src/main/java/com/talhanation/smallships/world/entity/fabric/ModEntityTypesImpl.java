@@ -67,9 +67,8 @@ public class ModEntityTypesImpl {
 
         entries.put(GalleonEntity.class, register(GalleonEntity.ID, FabricEntityTypeBuilder
                 .create(MobCategory.MISC, GalleonEntity::new)
-                // Vanilla boat buoyancy becomes unstable with an 8-block box;
-                // the full 34x8 hull is handled by GalleonEntity's volumes.
-                .dimensions(EntityDimensions.fixed(3.5F, 1.25F))
+                // Width for integrations; GalleonEntity supplies the full yaw-aware AABB.
+                .dimensions(EntityDimensions.fixed((float) GalleonEntity.WIDTH, 1.25F))
                 .trackedUpdateRate(3)
                 .forceTrackedVelocityUpdates(true)
                 .build()));

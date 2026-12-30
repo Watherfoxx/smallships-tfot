@@ -105,8 +105,8 @@ public class VanillaBoatMixin implements VanillaBoatAccess {
     }
 
     @Inject(method = "canAddPassenger(Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
-    private void smallships$preventMountingSunkenBoat(Entity passenger, CallbackInfoReturnable<Boolean> cir) {
-        if (this.smallships$isSimpleVanillaBoat() && this.smallships$isSunken()) {
+    private void smallships$restrictPassengers(Entity passenger, CallbackInfoReturnable<Boolean> cir) {
+        if (this.smallships$isSimpleVanillaBoat() && (!(passenger instanceof Player) || this.smallships$isSunken())) {
             cir.setReturnValue(false);
         }
     }

@@ -33,10 +33,17 @@ public final class ShipItemDurabilityUpdater {
         setMaxDamage(ModItems.COG_ITEMS, getConfigHealthOrDefault(SmallShipsConfig.Common.shipAttributeCogMaxHealth, DEFAULT_COG_MAX_HEALTH));
         setMaxDamage(ModItems.BRIGG_ITEMS, getConfigHealthOrDefault(SmallShipsConfig.Common.shipAttributeBriggMaxHealth, DEFAULT_BRIGG_MAX_HEALTH));
         setMaxDamage(ModItems.GALLEY_ITEMS, getConfigHealthOrDefault(SmallShipsConfig.Common.shipAttributeGalleyMaxHealth, DEFAULT_GALLEY_MAX_HEALTH));
-        setMaxDamage(ModItems.GALLEON_ITEMS, getConfigHealthOrDefault(SmallShipsConfig.Common.shipAttributeBriggMaxHealth, DEFAULT_GALLEON_MAX_HEALTH / 3) * 3);
+        setMaxDamage(ModItems.GALLEON, getConfigHealthOrDefault(SmallShipsConfig.Common.shipAttributeBriggMaxHealth, DEFAULT_GALLEON_MAX_HEALTH / 3) * 3);
         setMaxDamage(ModItems.DRAKKAR_ITEMS, getConfigHealthOrDefault(SmallShipsConfig.Common.shipAttributeDrakkarMaxHealth, DEFAULT_DRAKKAR_MAX_HEALTH));
         setMaxDamage(ModItems.ROWBOAT_ITEMS, DEFAULT_ROWBOAT_MAX_HEALTH);
         setVanillaBoatMaxDamage(DEFAULT_VANILLA_BOAT_MAX_HEALTH);
+    }
+
+    private static void setMaxDamage(Item item, int maxDamage) {
+        int safeMaxDamage = Math.max(1, maxDamage);
+        if (item instanceof ShipItem) {
+            ((ItemAccessor) item).setMaxDamage(safeMaxDamage);
+        }
     }
 
     private static void setMaxDamage(java.util.Map<Boat.Type, Item> shipItems, int maxDamage) {

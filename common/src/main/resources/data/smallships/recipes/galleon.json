@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","group":"galleon","pattern":["sls","pcp","ppp"],"key":{"s":{"item":"smallships:sail"},"l":{"item":"minecraft:lead"},"p":{"tag":"minecraft:planks"},"c":{"tag":"smallships:briggs"}},"result":{"item":"smallships:galleon"}}

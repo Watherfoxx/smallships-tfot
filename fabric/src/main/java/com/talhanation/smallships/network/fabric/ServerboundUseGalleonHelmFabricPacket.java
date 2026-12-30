@@ -35,9 +35,9 @@ public class ServerboundUseGalleonHelmFabricPacket implements FabricPacket, Serv
     @Override
     public void receive(MinecraftServer server, ServerPlayer player, ServerGamePacketListenerImpl handler,
                         FriendlyByteBuf buf, PacketSender responseSender) {
-        Entity entity = player.level().getEntity(this.galleonId);
-        if (entity instanceof GalleonEntity galleon) {
-            galleon.tryTakeHelm(player);
-        }
+        server.execute(() -> {
+            Entity entity = player.level().getEntity(this.galleonId);
+            if (entity instanceof GalleonEntity galleon) galleon.tryUseDeckStation(player);
+        });
     }
 }

@@ -66,9 +66,8 @@ public class ModEntityTypesImpl {
 
         entries.put(GalleonEntity.class, ENTITY_TYPES.register(GalleonEntity.ID,
                 () -> EntityType.Builder.of(GalleonEntity::new, MobCategory.MISC)
-                        // Keep vanilla buoyancy compact; oriented hull volumes
-                        // provide the actual 34x8 collision footprint.
-                        .sized(3.5F, 1.25F)
+                        // Width for integrations; full yaw-aware AABB comes from the entity.
+                        .sized((float) GalleonEntity.WIDTH, 1.25F)
                         .clientTrackingRange(32)
                         .setUpdateInterval(3)
                         .setShouldReceiveVelocityUpdates(true)

@@ -23,7 +23,7 @@ public class ModItems {
     public static final Map<Boat.Type, Item> COG_ITEMS = new HashMap<>(Boat.Type.values().length);
     public static final Map<Boat.Type, Item> BRIGG_ITEMS = new HashMap<>(Boat.Type.values().length);
     public static final Map<Boat.Type, Item> GALLEY_ITEMS = new HashMap<>(Boat.Type.values().length);
-    public static final Map<Boat.Type, Item> GALLEON_ITEMS = new HashMap<>(Boat.Type.values().length);
+    public static final Item GALLEON = getItem(GalleonEntity.ID);
     public static final Map<Boat.Type, Item> DRAKKAR_ITEMS = new HashMap<>(Boat.Type.values().length);
     public static final Map<Boat.Type, Item> ROWBOAT_ITEMS = new HashMap<>(Boat.Type.values().length);
 
@@ -33,7 +33,6 @@ public class ModItems {
             COG_ITEMS.put(type, getItem(type.getName() + "_" + CogEntity.ID));
             BRIGG_ITEMS.put(type, getItem(type.getName() + "_" + BriggEntity.ID));
             GALLEY_ITEMS.put(type, getItem(type.getName() + "_" + GalleyEntity.ID));
-            GALLEON_ITEMS.put(type, getItem(type.getName() + "_" + GalleonEntity.ID));
             DRAKKAR_ITEMS.put(type, getItem(type.getName() + "_" + DrakkarEntity.ID));
             ROWBOAT_ITEMS.put(type, getItem(type.getName() + "_" + RowBoatEntity.ID));
         }

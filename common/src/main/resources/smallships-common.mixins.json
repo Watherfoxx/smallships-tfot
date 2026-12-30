@@ -14,6 +14,8 @@
   "mixins": [
     "container.SimpleContainerAccessor",
     "controlling.BoatAccessor",
+    "controlling.GalleonDeckCollisionMixin",
+    "controlling.GalleonBuoyancyMixin",
     "controlling.GhostCaptainDeathMixin",
     "controlling.BoatMixin",
     "item.ItemAccessor",
@@ -23,6 +25,7 @@
     "leashing.LeashFenceKnotEntityMixin",
     "leashing.ServerEntityMixin",
     "player.ServerPlayerMixin",
+    "player.GalleonFloatingCheckMixin",
     "vanilla.BoatItemMixin",
     "vanilla.VanillaBoatMixin"
   ],

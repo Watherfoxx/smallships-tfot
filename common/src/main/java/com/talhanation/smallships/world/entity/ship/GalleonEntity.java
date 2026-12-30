@@ -4,20 +4,25 @@ import com.talhanation.smallships.config.SmallShipsConfig;
 import com.talhanation.smallships.mixin.controlling.BoatAccessor;
 import com.talhanation.smallships.network.ModPackets;
 import com.talhanation.smallships.world.entity.ModEntityTypes;
+import com.talhanation.smallships.world.entity.projectile.Cannon;
 import com.talhanation.smallships.world.entity.ship.abilities.Cannonable;
 import com.talhanation.smallships.world.item.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -30,42 +35,71 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * First large, walkable ship. The vanilla entity box remains compact enough
- * for boat physics while these oriented local volumes describe the complete
- * hull and its moving deck.
+ * Walkable ship with a full-sized public hitbox and local deck collision.
+ * Vanilla buoyancy sampling is isolated by GalleonBuoyancyMixin.
  */
 public class GalleonEntity extends BriggEntity {
     public static final String ID = "galleon";
 
-    public static final double LENGTH = 34.0D;
-    public static final double WIDTH = 8.0D;
-    private static final double HALF_LENGTH = LENGTH / 2.0D;
-    private static final double MAIN_DECK_HEIGHT = 3.05D;
-    private static final double QUARTERDECK_HEIGHT = 4.25D;
-    private static final double FORECASTLE_HEIGHT = 3.65D;
-    private static final double HELM_LONGITUDINAL = -12.75D;
-    private static final double HELM_VERTICAL = 5.70D;
+    /**
+     * The Blockbench mesh is lifted two world blocks above its exported position.
+     * GalleonModel and GalleonSailModel use the same value, so visual geometry,
+     * interaction targets and authored technical collision boxes stay aligned.
+     */
+    public static final double MODEL_VERTICAL_OFFSET = 2.0D;
+
+    // Overall walkable footprint. The authored lower collision boxes span roughly
+    // -13.0 .. +15.44 longitudinally and 7.56 blocks at their widest point.
+    private static final double HULL_MIN_LONGITUDINAL = -13.0D;
+    private static final double HULL_MAX_LONGITUDINAL = 15.4375D;
+    public static final double LENGTH = HULL_MAX_LONGITUDINAL - HULL_MIN_LONGITUDINAL;
+    public static final double WIDTH = 7.55625D;
+    private static final double MAIN_DECK_HEIGHT = GalleonDeck.MAIN;
+    private static final double QUARTERDECK_HEIGHT = GalleonDeck.STERN;
+
+    // Exact positions recovered from the supplied Blockbench export. The wheel
+    // centre is at global model coordinates (0, -30.203, 92.2812). With the
+    // renderer's 1.3 scale and +2 block visual lift this becomes the values below.
+    private static final double HELM_LONGITUDINAL = -7.49785D;
+    private static final double HELM_VERTICAL = 4.45399D;
+    private static final double DRIVER_LONGITUDINAL = -7.90410D;
     private static final double HELM_USE_REACH = 6.0D;
     private static final AABB HELM_INTERACTION_BOX = new AABB(
-            HELM_LONGITUDINAL - 0.80D, HELM_VERTICAL - 1.55D, -1.55D,
-            HELM_LONGITUDINAL + 0.80D, HELM_VERTICAL + 1.55D, 1.55D);
+            HELM_LONGITUDINAL - 0.42D, HELM_VERTICAL - 0.88D, -0.88D,
+            HELM_LONGITUDINAL + 0.42D, HELM_VERTICAL + 0.88D, 0.88D);
     private static final double DECK_EDGE_MARGIN = 0.28D;
-    private static final double HULL_BOTTOM = -2.65D;
+    private static final double HULL_BOTTOM = -0.275D;
     private static final double DECK_CONTACT_HEIGHT = 0.24D;
-    private static final double DECK_LANDING_DEPTH = 0.60D;
     private static final double DECK_JUMP_VELOCITY = 0.075D;
     private static final float MAX_RUDDER_ANGLE = 0.70F;
 
-    private static final List<HullSegment> HULL_SEGMENTS = List.of(
-            new HullSegment(-15.5D, 3.0D, 3.0D, 4.15D),
-            new HullSegment(-12.0D, 4.0D, 5.8D, 4.15D),
-            new HullSegment(-8.0D, 4.0D, 7.2D, 3.05D),
-            new HullSegment(-4.0D, 4.0D, 8.0D, 2.90D),
-            new HullSegment(0.0D, 4.0D, 8.0D, 2.90D),
-            new HullSegment(4.0D, 4.0D, 8.0D, 2.90D),
-            new HullSegment(8.0D, 4.0D, 7.2D, 2.95D),
-            new HullSegment(12.0D, 4.0D, 5.8D, 3.55D),
-            new HullSegment(15.5D, 3.0D, 3.0D, 3.55D)
+    /**
+     * Technical collision volumes authored directly in galley.java.
+     *
+     * Model coordinates are converted with 1 model unit = 1.3 / 16 world blocks,
+     * longitudinal = -modelZ, lateral = modelX and vertical = -modelY + the
+     * two-block render offset. The first four boxes are the hull; the last two
+     * are the large upper block-collision volumes around the mast/sail areas.
+     */
+    private static final List<CollisionSegment> HULL_COLLISION_SEGMENTS = List.of(
+            new CollisionSegment(12.390625D, 0.040625D, 6.09375D, 6.09375D, -0.275D, 2.1625D),
+            new CollisionSegment(4.753125D, 0.040625D, 7.55625D, 7.55625D, -0.275D, 2.1625D),
+            new CollisionSegment(-3.046875D, 0.040625D, 7.55625D, 7.55625D, -0.275D, 2.1625D),
+            new CollisionSegment(-10.15625D, -0.24375D, 5.6875D, 5.6875D, -0.275D, 2.1625D)
+    );
+
+    private static final List<CollisionSegment> UPPER_COLLISION_SEGMENTS = List.of(
+            new CollisionSegment(-4.3875D, 0.0D, 6.5D, 6.5D, 6.63125D, 16.21875D),
+            new CollisionSegment(3.16875D, 0.0D, 6.5D, 6.5D, 6.63125D, 16.21875D)
+    );
+
+    private static final List<CollisionSegment> BLOCK_COLLISION_SEGMENTS = List.of(
+            HULL_COLLISION_SEGMENTS.get(0),
+            HULL_COLLISION_SEGMENTS.get(1),
+            HULL_COLLISION_SEGMENTS.get(2),
+            HULL_COLLISION_SEGMENTS.get(3),
+            UPPER_COLLISION_SEGMENTS.get(0),
+            UPPER_COLLISION_SEGMENTS.get(1)
     );
 
     private float previousRudderAngle;
@@ -89,9 +123,100 @@ public class GalleonEntity extends BriggEntity {
         return new GalleonEntity(level, x, y, z);
     }
 
+    @Override
+    protected @NotNull AABB makeBoundingBox() {
+        // A yaw-aware enclosing box, visible to Physics Mod and projectile hits.
+        return this.getHullBounds();
+    }
+
+    @Override
+    public void setYRot(float yaw) {
+        super.setYRot(yaw);
+        this.setBoundingBox(this.makeBoundingBox());
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        // The enclosing box must not become a solid rectangular room.
+        // Deck/stair/rail collisions are resolved in local ship coordinates.
+        return false;
+    }
+
+    @Override
+    public boolean canCollideWith(Entity entity) {
+        return entity instanceof Boat;
+    }
+
+    @Override
+    public void push(Entity entity) {
+        if (entity instanceof Boat) super.push(entity);
+    }
+
+    private AABB cannonInteractionBox(int index) {
+        Cannonable.CannonPosition position = this.getCannonPosition(index);
+        double lateral = position.isRightSided ? -position.x : position.x;
+        return new AABB(-position.z - 0.65D, position.y, lateral - 0.60D,
+                -position.z + 0.65D, position.y + 1.0D, lateral + 0.60D);
+    }
+
+    public Optional<Vec3> clipDeckInteraction(Vec3 start, Vec3 end) {
+        Optional<Vec3> closest = this.clipHelmInteraction(start, end);
+        Vec3 localStart = this.worldToLocal(start);
+        Vec3 localEnd = this.worldToLocal(end);
+        for (int i = 0; i < this.getCannonCount(); i++) {
+            AABB box = this.cannonInteractionBox(i);
+            Optional<Vec3> hit = box.contains(localStart) ? Optional.of(localStart) : box.clip(localStart, localEnd);
+            if (hit.isPresent()) {
+                Vec3 world = this.localToWorld(hit.get().x, hit.get().y, hit.get().z);
+                if (closest.isEmpty() || start.distanceToSqr(world) < start.distanceToSqr(closest.get())) closest = Optional.of(world);
+            }
+        }
+        return closest;
+    }
+
+    /** Recompute the aimed station on the server; never trust a client cannon index. */
+    public boolean tryUseDeckStation(Player player) {
+        if (this.level().isClientSide || !this.isAlive() || this.isLocked() || !player.isAlive()
+                || player.isSpectator() || player.isPassenger()) return false;
+        Vec3 start = player.getEyePosition();
+        Vec3 end = start.add(player.getViewVector(1).scale(4.5D));
+        Optional<Vec3> hit = this.clipDeckInteraction(start, end);
+        if (hit.isEmpty()) return false;
+        HitResult obstruction = this.level().clip(new ClipContext(start, hit.get(), ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, player));
+        if (obstruction.getType() != HitResult.Type.MISS
+                && start.distanceToSqr(obstruction.getLocation()) + 0.01D < start.distanceToSqr(hit.get())) return false;
+        Vec3 local = this.worldToLocal(hit.get());
+        if (HELM_INTERACTION_BOX.inflate(0.01D).contains(local)) return this.tryTakeHelm(player);
+        for (int i = 0; i < this.getCannonCount(); i++) {
+            if (!this.cannonInteractionBox(i).inflate(0.01D).contains(local)) continue;
+            if (player.getMainHandItem().is(ModItems.CANNON_BALL)) {
+                if (this.getCannonBallCount() == Integer.MAX_VALUE) return false;
+                this.setCannonBallCount(this.getCannonBallCount() + 1);
+                if (!player.isCreative()) player.getMainHandItem().shrink(1);
+                player.displayClientMessage(Component.translatable("message.smallships.galleon.loaded", this.getCannonBallCount()), true);
+                return true;
+            }
+            if (player.isSecondaryUseActive()) return false;
+            if (!this.canShoot()) {
+                player.displayClientMessage(Component.translatable("message.smallships.galleon.no_ammo"), true);
+                return false;
+            }
+            if (i >= this.getCannons().size()) return false;
+            Cannon cannon = this.getCannons().get(i);
+            Cannonable.CannonPosition position = this.getCannonPosition(i);
+            Vec3 outward = rotateLocal(new Vec3(0, 0, position.isRightSided ? -1 : 1), this.getYRot());
+            // Fixed broadside azimuth, pitch follows the gunner's view within safe limits.
+            boolean fired = cannon.fireIndividual(player, outward,
+                    Mth.clamp(player.getLookAngle().y, -0.15D, 0.55D));
+            if (!fired) player.displayClientMessage(Component.translatable("message.smallships.galleon.reloading"), true);
+            return fired;
+        }
+        return false;
+    }
+
     /**
-     * The physical entity box stays compact for buoyancy, so the visible wheel
-     * exposes its own oriented ray target.
+     * The wheel exposes a precise ray target inside the large hull hitbox.
      */
     public Optional<Vec3> clipHelmInteraction(Vec3 worldStart, Vec3 worldEnd) {
         Vec3 localStart = this.worldToLocal(worldStart);
@@ -102,10 +227,6 @@ public class GalleonEntity extends BriggEntity {
         Vec3 localEnd = this.worldToLocal(worldEnd);
         return HELM_INTERACTION_BOX.clip(localStart, localEnd)
                 .map(localHit -> this.localToWorld(localHit.x, localHit.y, localHit.z));
-    }
-
-    private boolean isHelmInteractionPoint(Vec3 worldPosition) {
-        return HELM_INTERACTION_BOX.contains(this.worldToLocal(worldPosition));
     }
 
     public boolean tryTakeHelm(Player player) {
@@ -143,10 +264,9 @@ public class GalleonEntity extends BriggEntity {
     @Override
     public @NotNull InteractionResult interactAt(@NotNull Player player, @NotNull Vec3 hitPosition,
                                                   @NotNull InteractionHand hand) {
-        Vec3 worldHit = hitPosition.add(this.position());
-        if (!this.isHelmInteractionPoint(worldHit)
-                || this.isLocked()
-                || player.isSecondaryUseActive()) {
+        Vec3 start = player.getEyePosition();
+        if (this.clipDeckInteraction(start, start.add(player.getViewVector(1).scale(4.5D))).isEmpty()
+                || this.isLocked()) {
             return InteractionResult.PASS;
         }
 
@@ -154,7 +274,9 @@ public class GalleonEntity extends BriggEntity {
             ModPackets.clientSendPacket(player, ModPackets.serverUseGalleonHelm.apply(this.getId()));
             return InteractionResult.SUCCESS;
         }
-        return this.tryTakeHelm(player) ? InteractionResult.CONSUME : InteractionResult.PASS;
+        // The dedicated packet is the only server action: vanilla also sends
+        // INTERACT_AT, which must not load two cannonballs for one click.
+        return InteractionResult.CONSUME;
     }
 
     @Override
@@ -179,6 +301,7 @@ public class GalleonEntity extends BriggEntity {
         }
 
         this.updateMovingDeck(oldX, oldY, oldZ, oldYaw);
+        this.updateBoardingLadders();
         if (!this.level().isClientSide) {
             this.pushEntitiesOutOfHull();
         }
@@ -200,7 +323,7 @@ public class GalleonEntity extends BriggEntity {
 
     /** Used both by movement and by the placement item. */
     public boolean isHullClear() {
-        for (HullSegment segment : HULL_SEGMENTS) {
+        for (CollisionSegment segment : BLOCK_COLLISION_SEGMENTS) {
             if (this.segmentIntersectsBlocks(segment)) {
                 return false;
             }
@@ -208,7 +331,7 @@ public class GalleonEntity extends BriggEntity {
         return true;
     }
 
-    private boolean segmentIntersectsBlocks(HullSegment segment) {
+    private boolean segmentIntersectsBlocks(CollisionSegment segment) {
         AABB broadPhase = this.getSegmentBounds(segment);
         BlockPos min = BlockPos.containing(broadPhase.minX, broadPhase.minY, broadPhase.minZ);
         BlockPos max = BlockPos.containing(broadPhase.maxX, broadPhase.maxY, broadPhase.maxZ);
@@ -230,14 +353,14 @@ public class GalleonEntity extends BriggEntity {
     }
 
     /** Separating-axis test between one oriented hull segment and a block box. */
-    private boolean segmentIntersectsBox(HullSegment segment, AABB box) {
-        double hullMinY = this.getY() + HULL_BOTTOM;
+    private boolean segmentIntersectsBox(CollisionSegment segment, AABB box) {
+        double hullMinY = this.getY() + segment.bottom;
         double hullMaxY = this.getY() + segment.top;
         if (box.maxY <= hullMinY || box.minY >= hullMaxY) {
             return false;
         }
 
-        Vec3 segmentCentre = this.localToWorld(segment.longitudinal, 0.0D, 0.0D);
+        Vec3 segmentCentre = this.localToWorld(segment.longitudinal, 0.0D, segment.lateral);
         Vec3 longitudinalAxis = rotateLocal(new Vec3(1.0D, 0.0D, 0.0D), this.getYRot());
         Vec3 lateralAxis = rotateLocal(new Vec3(0.0D, 0.0D, 1.0D), this.getYRot());
         double blockCentreX = (box.minX + box.maxX) * 0.5D;
@@ -297,38 +420,36 @@ public class GalleonEntity extends BriggEntity {
 
             Vec3 movement = entity.getDeltaMovement();
             Vec3 oldLocal = worldToLocal(entity.position(), oldX, oldY, oldZ, oldYaw);
-            double oldDeckHeight = getDeckHeight(oldLocal.x);
+            double oldDeckHeight = GalleonDeck.height(oldLocal.x, oldLocal.z);
             boolean jumping = movement.y > DECK_JUMP_VELOCITY;
             if (jumping) {
                 continue;
             }
 
             boolean insideOldDeck = isInsideDeck(oldLocal.x, oldLocal.z, DECK_EDGE_MARGIN);
-            boolean retainedContact = this.deckContacts.contains(entity.getId());
+            boolean retainedContact = this.deckContacts.contains(entity.getId())
+                    && Math.abs(oldLocal.y - oldDeckHeight) < 0.35D;
             boolean nearOldDeck = oldLocal.y >= oldDeckHeight - 0.26D
                     && oldLocal.y <= oldDeckHeight + DECK_CONTACT_HEIGHT;
 
             if (insideOldDeck && (retainedContact || nearOldDeck)) {
-                double feetOffset = Mth.clamp(oldLocal.y - oldDeckHeight, 0.0D, DECK_CONTACT_HEIGHT);
                 Vec3 carriedPosition = localToWorld(
                         oldLocal.x,
-                        getDeckHeight(oldLocal.x) + feetOffset,
+                        oldDeckHeight,
                         oldLocal.z);
                 this.supportOnDeck(entity, carriedPosition);
                 nextDeckContacts.add(entity.getId());
                 continue;
             }
 
-            // A falling entity is caught once its feet cross the deck plane.
-            // The velocity-dependent depth avoids tunnelling during a fast fall.
+            // Recover only tiny overlaps caused by the ship moving this tick.
+            // Fast falls are handled by swept movement in GalleonDeck.collide.
             Vec3 currentLocal = this.worldToLocal(entity.position());
-            double currentDeckHeight = getDeckHeight(currentLocal.x);
-            double landingDepth = Math.min(1.50D,
-                    Math.max(DECK_LANDING_DEPTH, -movement.y + 0.20D));
+            double currentDeckHeight = GalleonDeck.height(currentLocal.x, currentLocal.z);
             double penetration = currentDeckHeight - currentLocal.y;
             if (movement.y <= 0.0D
                     && penetration >= 0.0D
-                    && penetration <= landingDepth
+                    && penetration <= 0.20D
                     && isInsideDeck(currentLocal.x, currentLocal.z, DECK_EDGE_MARGIN)) {
                 Vec3 deckPosition = this.localToWorld(currentLocal.x, currentDeckHeight, currentLocal.z);
                 this.supportOnDeck(entity, deckPosition);
@@ -341,13 +462,48 @@ public class GalleonEntity extends BriggEntity {
     }
 
     private void supportOnDeck(Entity entity, Vec3 deckPosition) {
-        entity.setPos(deckPosition.x, deckPosition.y, deckPosition.z);
+        Vec3 carried = Entity.collideBoundingBox(entity, deckPosition.subtract(entity.position()),
+                entity.getBoundingBox(), this.level(), List.of());
+        entity.setPos(entity.position().add(carried));
         Vec3 movement = entity.getDeltaMovement();
         if (movement.y < 0.0D) {
             entity.setDeltaMovement(movement.x, 0.0D, movement.z);
         }
         entity.setOnGround(true);
         entity.fallDistance = 0.0F;
+    }
+
+    public boolean supportsPlayer(Player player) {
+        Vec3 local = this.worldToLocal(player.position());
+        double deck = GalleonDeck.height(local.x, local.z);
+        return Double.isFinite(deck) && Math.abs(local.y - deck) < 0.30D
+                || this.isAtBoardingLadder(local);
+    }
+
+    private boolean isAtBoardingLadder(Vec3 local) {
+        return GalleonDeck.LADDER_POSITIONS.stream().anyMatch(x -> Math.abs(local.x - x) < 0.65D)
+                && Math.abs(Math.abs(local.z) - GalleonDeck.LADDER_SIDE) < 0.70D
+                && local.y >= -1.0D && local.y <= MAIN_DECK_HEIGHT + 0.15D;
+    }
+
+    private void updateBoardingLadders() {
+        for (Player player : this.level().getEntitiesOfClass(Player.class, this.getHullBounds().inflate(2.0D))) {
+            if (player.isPassenger() || player.isSpectator()
+                    || this.level().isClientSide && !player.isLocalPlayer()) continue;
+            Vec3 local = this.worldToLocal(player.position());
+            if (!this.isAtBoardingLadder(local)) continue;
+            Vec3 velocity = player.getDeltaMovement();
+            Vec3 inward = rotateLocal(new Vec3(0, 0, local.z > 0 ? -1 : 1), this.getYRot());
+            boolean climbing = velocity.dot(inward) > 0.003D || velocity.y > 0.08D;
+            player.fallDistance = 0;
+            player.setDeltaMovement(velocity.x, player.isShiftKeyDown() ? 0 : climbing ? 0.18D : Math.max(velocity.y, -0.12D), velocity.z);
+            if (climbing && local.y >= MAIN_DECK_HEIGHT - 0.18D) {
+                Vec3 landing = this.localToWorld(local.x, MAIN_DECK_HEIGHT, Math.copySign(1.50D, local.z));
+                if (this.level().noCollision(player, player.getBoundingBox().move(landing.subtract(player.position())))) {
+                    this.supportOnDeck(player, landing);
+                }
+            }
+        }
     }
 
     private void pushEntitiesOutOfHull() {
@@ -360,6 +516,7 @@ public class GalleonEntity extends BriggEntity {
 
         for (Entity entity : nearbyEntities) {
             Vec3 local = this.worldToLocal(entity.position());
+            if (this.isAtBoardingLadder(local)) continue;
             // Leave the landing band below the deck to updateMovingDeck. Hull
             // expulsion is only for entities genuinely trapped in the hold.
             if (local.y < HULL_BOTTOM || local.y >= getDeckHeight(local.x) - 0.70D) {
@@ -367,17 +524,20 @@ public class GalleonEntity extends BriggEntity {
             }
 
             double halfWidth = getDeckHalfWidth(local.x);
-            if (Math.abs(local.x) >= HALF_LENGTH || Math.abs(local.z) >= halfWidth) {
+            if (local.x <= HULL_MIN_LONGITUDINAL || local.x >= HULL_MAX_LONGITUDINAL
+                    || Math.abs(local.z) >= halfWidth) {
                 continue;
             }
 
             double lateralPenetration = halfWidth - Math.abs(local.z);
-            double longitudinalPenetration = HALF_LENGTH - Math.abs(local.x);
+            double sternPenetration = local.x - HULL_MIN_LONGITUDINAL;
+            double bowPenetration = HULL_MAX_LONGITUDINAL - local.x;
+            double longitudinalPenetration = Math.min(sternPenetration, bowPenetration);
             Vec3 localPush;
             if (lateralPenetration <= longitudinalPenetration) {
                 localPush = new Vec3(0.0D, 0.0D, local.z < 0.0D ? -0.35D : 0.35D);
             } else {
-                localPush = new Vec3(local.x < 0.0D ? -0.35D : 0.35D, 0.0D, 0.0D);
+                localPush = new Vec3(sternPenetration <= bowPenetration ? -0.35D : 0.35D, 0.0D, 0.0D);
             }
 
             Vec3 worldPush = rotateLocal(localPush, this.getYRot());
@@ -386,36 +546,33 @@ public class GalleonEntity extends BriggEntity {
     }
 
     public boolean isInsideDeck(double longitudinal, double lateral, double margin) {
-        return Math.abs(longitudinal) <= HALF_LENGTH - margin
-                && Math.abs(lateral) <= getDeckHalfWidth(longitudinal) - margin;
+        return Double.isFinite(GalleonDeck.height(longitudinal, lateral));
     }
 
     private static double getDeckHalfWidth(double longitudinal) {
-        double distanceFromCentre = Math.abs(longitudinal);
-        if (distanceFromCentre <= 11.5D) {
-            return WIDTH / 2.0D;
+        // Follow the authored lower technical hitboxes instead of the old
+        // symmetric 34x8 approximation. The centre sections are the widest.
+        final double centreHalfWidth = 7.55625D / 2.0D;
+        final double sternHalfWidth = 5.6875D / 2.0D;
+        final double bowHalfWidth = 6.09375D / 2.0D;
+
+        if (longitudinal < -7.3125D) {
+            double progress = Mth.clamp((longitudinal - HULL_MIN_LONGITUDINAL)
+                    / (-7.3125D - HULL_MIN_LONGITUDINAL), 0.0D, 1.0D);
+            return Mth.lerp(progress, sternHalfWidth, centreHalfWidth);
         }
-        double taper = Mth.clamp((distanceFromCentre - 11.5D) / (HALF_LENGTH - 11.5D), 0.0D, 1.0D);
-        return Mth.lerp(taper, WIDTH / 2.0D, 1.0D);
+        if (longitudinal > 8.53125D) {
+            double progress = Mth.clamp((longitudinal - 8.53125D)
+                    / (HULL_MAX_LONGITUDINAL - 8.53125D), 0.0D, 1.0D);
+            return Mth.lerp(progress, centreHalfWidth, bowHalfWidth);
+        }
+        return centreHalfWidth;
     }
 
     /** Raised stern and bow decks create the high galleon silhouette above a closed hold. */
     private static double getDeckHeight(double longitudinal) {
-        if (longitudinal <= -12.0D) {
-            return QUARTERDECK_HEIGHT;
-        }
-        if (longitudinal < -9.0D) {
-            double progress = (-longitudinal - 9.0D) / 3.0D;
-            return Mth.lerp(progress, MAIN_DECK_HEIGHT, QUARTERDECK_HEIGHT);
-        }
-        if (longitudinal >= 13.0D) {
-            return FORECASTLE_HEIGHT;
-        }
-        if (longitudinal > 10.5D) {
-            double progress = (longitudinal - 10.5D) / 2.5D;
-            return Mth.lerp(progress, MAIN_DECK_HEIGHT, FORECASTLE_HEIGHT);
-        }
-        return MAIN_DECK_HEIGHT;
+        double height = GalleonDeck.height(longitudinal, 0);
+        return Double.isFinite(height) ? height : MAIN_DECK_HEIGHT;
     }
 
     public Vec3 localToWorld(double longitudinal, double vertical, double lateral) {
@@ -441,14 +598,14 @@ public class GalleonEntity extends BriggEntity {
         return localPosition.yRot(-shipYaw * Mth.DEG_TO_RAD - ((float) Math.PI / 2.0F));
     }
 
-    private AABB getSegmentBounds(HullSegment segment) {
+    private AABB getSegmentBounds(CollisionSegment segment) {
         double halfLongitudinal = segment.length / 2.0D;
         double halfLateral = segment.width / 2.0D;
         Vec3[] corners = new Vec3[]{
-                this.localToWorld(segment.longitudinal - halfLongitudinal, 0.0D, -halfLateral),
-                this.localToWorld(segment.longitudinal - halfLongitudinal, 0.0D, halfLateral),
-                this.localToWorld(segment.longitudinal + halfLongitudinal, 0.0D, -halfLateral),
-                this.localToWorld(segment.longitudinal + halfLongitudinal, 0.0D, halfLateral)
+                this.localToWorld(segment.longitudinal - halfLongitudinal, 0.0D, segment.lateral - halfLateral),
+                this.localToWorld(segment.longitudinal - halfLongitudinal, 0.0D, segment.lateral + halfLateral),
+                this.localToWorld(segment.longitudinal + halfLongitudinal, 0.0D, segment.lateral - halfLateral),
+                this.localToWorld(segment.longitudinal + halfLongitudinal, 0.0D, segment.lateral + halfLateral)
         };
         double minX = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY;
@@ -460,27 +617,25 @@ public class GalleonEntity extends BriggEntity {
             minZ = Math.min(minZ, corner.z);
             maxZ = Math.max(maxZ, corner.z);
         }
-        return new AABB(minX, this.getY() + HULL_BOTTOM, minZ, maxX, this.getY() + segment.top, maxZ);
+        return new AABB(minX, this.getY() + segment.bottom, minZ, maxX, this.getY() + segment.top, maxZ);
     }
 
     public AABB getHullBounds() {
-        Vec3[] corners = new Vec3[]{
-                this.localToWorld(-HALF_LENGTH, 0.0D, -WIDTH / 2.0D),
-                this.localToWorld(-HALF_LENGTH, 0.0D, WIDTH / 2.0D),
-                this.localToWorld(HALF_LENGTH, 0.0D, -WIDTH / 2.0D),
-                this.localToWorld(HALF_LENGTH, 0.0D, WIDTH / 2.0D)
-        };
         double minX = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY;
         double minZ = Double.POSITIVE_INFINITY;
         double maxZ = Double.NEGATIVE_INFINITY;
-        for (Vec3 corner : corners) {
-            minX = Math.min(minX, corner.x);
-            maxX = Math.max(maxX, corner.x);
-            minZ = Math.min(minZ, corner.z);
-            maxZ = Math.max(maxZ, corner.z);
+
+        for (CollisionSegment segment : HULL_COLLISION_SEGMENTS) {
+            AABB bounds = this.getSegmentBounds(segment);
+            minX = Math.min(minX, bounds.minX);
+            maxX = Math.max(maxX, bounds.maxX);
+            minZ = Math.min(minZ, bounds.minZ);
+            maxZ = Math.max(maxZ, bounds.maxZ);
         }
-        return new AABB(minX, this.getY() + HULL_BOTTOM, minZ, maxX, this.getY() + QUARTERDECK_HEIGHT, maxZ);
+
+        return new AABB(minX, this.getY() + HULL_BOTTOM, minZ,
+                maxX, this.getY() + QUARTERDECK_HEIGHT, maxZ);
     }
 
     @Override
@@ -517,8 +672,8 @@ public class GalleonEntity extends BriggEntity {
         if (!this.hasPassenger(entity)) {
             return;
         }
-        Vec3 helmPosition = this.localToWorld(HELM_LONGITUDINAL,
-                getDeckHeight(HELM_LONGITUDINAL) + entity.getMyRidingOffset(), 0.0D);
+        Vec3 helmPosition = this.localToWorld(DRIVER_LONGITUDINAL,
+                getDeckHeight(DRIVER_LONGITUDINAL) + entity.getMyRidingOffset(), 0.0D);
         entity.setPos(helmPosition.x, helmPosition.y, helmPosition.z);
         entity.setYRot(entity.getYRot() + ((BoatAccessor) this).getDeltaRotation());
         entity.setYHeadRot(entity.getYHeadRot() + ((BoatAccessor) this).getDeltaRotation());
@@ -527,7 +682,16 @@ public class GalleonEntity extends BriggEntity {
 
     @Override
     public double getPassengersRidingOffset() {
-        return getDeckHeight(HELM_LONGITUDINAL);
+        return getDeckHeight(DRIVER_LONGITUDINAL);
+    }
+
+    @Override
+    public @NotNull Vec3 getDismountLocationForPassenger(@NotNull LivingEntity passenger) {
+        for (double lateral : new double[]{1.0D, -1.0D, 0.0D}) {
+            Vec3 spot = this.localToWorld(DRIVER_LONGITUDINAL - 0.8D, GalleonDeck.STERN, lateral);
+            if (this.level().noCollision(passenger, passenger.getBoundingBox().move(spot.subtract(passenger.position())))) return spot;
+        }
+        return super.getDismountLocationForPassenger(passenger);
     }
 
     @Override
@@ -537,8 +701,8 @@ public class GalleonEntity extends BriggEntity {
         }
         int pairIndex = index / 2;
         boolean rightSided = index % 2 == 0;
-        double longitudinal = -12.0D + pairIndex * (24.0D / 7.0D);
-        return new Cannonable.CannonPosition(3.25D, 1.65D, longitudinal, rightSided);
+        double longitudinal = -4.0D + pairIndex * (13.0D / 7.0D);
+        return new Cannonable.CannonPosition(1.80D, MAIN_DECK_HEIGHT + 0.10D, -longitudinal, rightSided);
     }
 
     @Override
@@ -556,7 +720,7 @@ public class GalleonEntity extends BriggEntity {
         if (!SmallShipsConfig.Common.shipGeneralDoItemDrop.get()) {
             return ItemStack.EMPTY.getItem();
         }
-        return ModItems.GALLEON_ITEMS.get(this.getVariant());
+        return ModItems.GALLEON;
     }
 
     @Override
@@ -579,6 +743,7 @@ public class GalleonEntity extends BriggEntity {
         return Mth.lerp(partialTicks, this.previousRudderAngle, this.rudderAngle);
     }
 
-    private record HullSegment(double longitudinal, double length, double width, double top) {
+    private record CollisionSegment(double longitudinal, double lateral, double length, double width,
+                                    double bottom, double top) {
     }
 }

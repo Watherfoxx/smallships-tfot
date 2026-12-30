@@ -2,6 +2,7 @@ package com.talhanation.smallships.client.renderer.entity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.talhanation.smallships.SmallShipsMod;
 import com.talhanation.smallships.client.model.GalleonModel;
 import com.talhanation.smallships.world.entity.projectile.Cannon;
 import com.talhanation.smallships.world.entity.ship.GalleonEntity;
@@ -12,6 +13,9 @@ import net.minecraft.world.entity.vehicle.Boat;
 import org.jetbrains.annotations.NotNull;
 
 public class GalleonRenderer extends ShipRenderer<GalleonEntity> {
+    private static final ResourceLocation GALLEON_TEXTURE = new ResourceLocation(
+            SmallShipsMod.MOD_ID, "textures/entity/ship/galleon.png");
+
     public GalleonRenderer(EntityRendererProvider.Context context) {
         super(context);
         this.shadowRadius = 4.0F;
@@ -24,25 +28,34 @@ public class GalleonRenderer extends ShipRenderer<GalleonEntity> {
 
     @Override
     protected ResourceLocation getTextureLocation(Boat.Type type) {
-        return new ResourceLocation("minecraft",
-                "textures/block/" + ShipRenderer.getNameFromType(type) + "_planks.png");
+        return GALLEON_TEXTURE;
     }
 
-    @Override
-    public @NotNull ResourceLocation getTextureLocation(@NotNull GalleonEntity galleon) {
-        // The 16x16 plank texture repeats cleanly over the purpose-built large
-        // faces. Ghost tint/translucency is still applied by ShipRenderer.
-        return this.getTextureLocation(galleon.getVariant());
-    }
 
     @Override
     protected float getCannonHeightOffset() {
-        return 0.0F;
+        // CannonModel has its wheelbase below its root (26.4 model units).
+        return -1.35F;
+    }
+
+    @Override
+    protected float getCannonAngleOffset() {
+        return -90.0F;
+    }
+
+    @Override
+    protected double getRenderedCannonLongitudinalOffset(Cannon cannon) {
+        return cannon.getOffsetZ();
     }
 
     @Override
     protected float getCannonRenderPositionScale() {
         return 1.0F / 1.3F;
+    }
+
+    @Override
+    protected boolean translateCannonBeforeRotation() {
+        return true;
     }
 
     @Override

@@ -31,7 +31,8 @@ public abstract class GameRendererMixin {
         double closestDistance = reach * reach;
 
         HitResult vanillaHit = minecraft.hitResult;
-        if (vanillaHit != null && vanillaHit.getType() != HitResult.Type.MISS) {
+        if (vanillaHit != null && vanillaHit.getType() != HitResult.Type.MISS
+                && !(vanillaHit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof GalleonEntity)) {
             closestDistance = Math.min(closestDistance, start.distanceToSqr(vanillaHit.getLocation()));
         }
 
@@ -44,7 +45,7 @@ public abstract class GameRendererMixin {
         Vec3 closestHit = null;
         for (GalleonEntity galleon : minecraft.level.getEntitiesOfClass(
                 GalleonEntity.class, searchBounds, entity -> entity.isAlive() && !entity.isLocked())) {
-            Optional<Vec3> hit = galleon.clipHelmInteraction(start, end);
+            Optional<Vec3> hit = galleon.clipDeckInteraction(start, end);
             if (hit.isEmpty()) {
                 continue;
             }

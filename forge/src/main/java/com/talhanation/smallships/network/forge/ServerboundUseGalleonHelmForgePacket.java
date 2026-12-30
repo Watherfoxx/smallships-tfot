@@ -33,7 +33,7 @@ public class ServerboundUseGalleonHelmForgePacket implements ForgePacket {
             }
             Entity entity = player.level().getEntity(this.galleonId);
             if (entity instanceof GalleonEntity galleon) {
-                galleon.tryTakeHelm(player);
+                galleon.tryUseDeckStation(player);
             }
         });
         ctx.get().setPacketHandled(true);

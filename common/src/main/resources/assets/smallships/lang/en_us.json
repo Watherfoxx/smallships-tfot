@@ -1,8 +1,11 @@
 {
+  "message.smallships.galleon.loaded": "Cannonball loaded — reserve: %s",
+  "message.smallships.galleon.no_ammo": "No ammunition: use a cannonball on a cannon to load.",
+  "message.smallships.galleon.reloading": "This cannon is reloading…",
   "entity.smallships.pirate_ship": "Ghost Ship",
   "entity.smallships.pirate_captain": "Ghost Captain",
   "entity.smallships.ghost_crew": "Ghost Sailor",
-  "category.smallships" : "Bateaux",
+  "category.smallships": "Bateaux",
   "itemGroup.smallships.smallships": "Small Ships",
   "key.smallships.ship_sail": "Déployer / replier la voile",
   "key.smallships.higher_ship_sail": "Monter la voile",
@@ -11,17 +14,13 @@
   "gui.smallships.ship_inventory.crew": "Équipage :",
   "gui.smallships.ship_inventory.damage": "Dégâts :",
   "gui.smallships.ship_inventory.cannon_balls": "Boulets :",
-
   "death.attack.cannon_ball": "%s a été touché par un boulet de canon.",
   "death.attack.cannon_ball.player": "%s a été touché par un boulet de canon tiré par %s.",
-
   "death.attack.ship_hit": "%s a été percuté par un bateau.",
   "death.attack.ship_hit.player": "%s a été percuté par le bateau de %s.",
-
   "item.smallships.sail": "Voile",
   "item.smallships.cannon": "Canon pour bateau",
   "item.smallships.cannon_ball": "Boulet de canon",
-
   "entity.smallships.cog": "Cogue",
   "item.smallships.acacia_cog": "Cogue",
   "item.smallships.birch_cog": "Cogue",
@@ -32,7 +31,6 @@
   "item.smallships.mangrove_cog": "Cogue",
   "item.smallships.cherry_cog": "Cogue",
   "item.smallships.bamboo_cog": "Cogue",
-
   "entity.smallships.galley": "Galère",
   "item.smallships.acacia_galley": "Galère",
   "item.smallships.birch_galley": "Galère",
@@ -43,7 +41,6 @@
   "item.smallships.mangrove_galley": "Galère",
   "item.smallships.cherry_galley": "Galère",
   "item.smallships.bamboo_galley": "Galère",
-
   "entity.smallships.war_galley": "Galère de guerre",
   "item.smallships.acacia_war_galley": "Galère de guerre",
   "item.smallships.birch_war_galley": "Galère de guerre",
@@ -54,7 +51,6 @@
   "item.smallships.mangrove_war_galley": "Galère de guerre",
   "item.smallships.cherry_war_galley": "Galère de guerre",
   "item.smallships.bamboo_war_galley": "Galère de guerre",
-
   "entity.smallships.rowboat": "Chaloupe",
   "item.smallships.acacia_rowboat": "Chaloupe",
   "item.smallships.birch_rowboat": "Chaloupe",
@@ -65,7 +61,6 @@
   "item.smallships.mangrove_rowboat": "Chaloupe",
   "item.smallships.cherry_rowboat": "Chaloupe",
   "item.smallships.bamboo_rowboat": "Chaloupe",
-
   "entity.smallships.drakkar": "Navire long",
   "item.smallships.acacia_drakkar": "Navire long",
   "item.smallships.birch_drakkar": "Navire long",
@@ -76,7 +71,6 @@
   "item.smallships.mangrove_drakkar": "Navire long",
   "item.smallships.cherry_drakkar": "Navire long",
   "item.smallships.bamboo_drakkar": "Navire long",
-
   "entity.smallships.dhow": "Boutre",
   "item.smallships.oak_dhow": "Boutre",
   "item.smallships.spruce_dhow": "Boutre",
@@ -87,7 +81,6 @@
   "item.smallships.mangrove_dhow": "Boutre",
   "item.smallships.cherry_dhow": "Boutre",
   "item.smallships.bamboo_dhow": "Boutre",
-
   "entity.smallships.brigg": "Brigantin",
   "item.smallships.oak_brigg": "Brigantin",
   "item.smallships.spruce_brigg": "Brigantin",
@@ -98,18 +91,7 @@
   "item.smallships.mangrove_brigg": "Brigantin",
   "item.smallships.cherry_brigg": "Brigantin",
   "item.smallships.bamboo_brigg": "Brigantin",
-
   "entity.smallships.galleon": "Galleon",
-  "item.smallships.oak_galleon": "Oak Galleon",
-  "item.smallships.spruce_galleon": "Spruce Galleon",
-  "item.smallships.birch_galleon": "Birch Galleon",
-  "item.smallships.jungle_galleon": "Jungle Galleon",
-  "item.smallships.acacia_galleon": "Acacia Galleon",
-  "item.smallships.dark_oak_galleon": "Dark Oak Galleon",
-  "item.smallships.mangrove_galleon": "Mangrove Galleon",
-  "item.smallships.cherry_galleon": "Cherry Galleon",
-  "item.smallships.bamboo_galleon": "Bamboo Galleon",
-
   "tooltip.plane.damage": "Dégâts : %s %%",
   "tooltip.plane.throttle": "Accélération : %s %%",
   "tooltip.plane.speed": "Vitesse : %s",
@@ -118,12 +100,11 @@
   "key.ship_left": "Tourner à gauche",
   "key.ship_backward": "Reculer",
   "key.ship_forward": "Avancer",
-
   "subtitles.smallships.sail_move": "Voiles qui se déploient",
   "subtitles.smallships.sail_pull": "Voiles qui se tendent",
   "subtitles.smallships.cannon_shot": "Coup de canon",
   "subtitles.smallships.ship_hit": "Navire touché",
-
   "message.smallships.ship.not_owner": "Vous n'êtes pas le propriétaire de ce bateau.",
-  "message.smallships.ship.owner_pickup_hint": "Sneak + clic gauche pour récupérer votre bateau."
+  "message.smallships.ship.owner_pickup_hint": "Sneak + clic gauche pour récupérer votre bateau.",
+  "item.smallships.galleon": "Galleon"
 }

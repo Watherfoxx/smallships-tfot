@@ -38,6 +38,7 @@ public abstract class AbstractCannonBall extends AbstractHurtingProjectile {
     public boolean wasShot = false;
     public int counter = 0;
     private boolean ghostRestrictedDamage;
+    private UUID firingShip;
     private final Set<UUID> ghostHitEntities = new HashSet<>();
 
     @Override
@@ -55,12 +56,14 @@ public abstract class AbstractCannonBall extends AbstractHurtingProjectile {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("GhostRestrictedDamage", ghostRestrictedDamage);
+        if (firingShip != null) tag.putUUID("FiringShip", firingShip);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         ghostRestrictedDamage = tag.getBoolean("GhostRestrictedDamage");
+        firingShip = tag.hasUUID("FiringShip") ? tag.getUUID("FiringShip") : null;
     }
 
     private boolean isGhostShot() {
@@ -144,10 +147,15 @@ public abstract class AbstractCannonBall extends AbstractHurtingProjectile {
 
     @Override
     protected boolean canHitEntity(Entity entity) {
+        if (entity.getUUID().equals(firingShip)) return false;
         // Filter before ray tracing: an immune mob must not hide a player behind it.
         if (isGhostShot() && (!(entity instanceof Player) && !(entity instanceof Boat)
                 || ghostHitEntities.contains(entity.getUUID()))) return false;
         return super.canHitEntity(entity);
+    }
+
+    public void setFiringShip(Ship ship) {
+        this.firingShip = ship.getUUID();
     }
 
     public void setWasShot(boolean bool){

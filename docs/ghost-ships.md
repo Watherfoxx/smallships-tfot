@@ -62,8 +62,16 @@ Chaque profil possède :
 | crewMin / crewMax | Nombre aléatoire de marins, **en plus** du capitaine | 1 / 3 |
 | lootPools | Groupes de tirages du butin | Migration des anciens réglages |
 
-Les temps sont des secondes de simulation : ils avancent uniquement quand le
-navire est chargé et tické. Le temps déjà écoulé d'une épave est sauvegardé.
+Les délais utilisent le temps global du monde et sont sauvegardés sous forme
+d'échéances : ils continuent donc d'avancer quand le chunk du navire est déchargé.
+Le temps n'avance pas lorsque le serveur est arrêté ou le monde est en pause.
+Au premier tick après rechargement, un navire expiré et son équipage sont supprimés
+sans récompense, avant toute recherche de cible. Les chunks ne sont pas maintenus
+chargés : les entités restent enregistrées jusqu'au retour dans leur zone.
+Une cible admissible repousse l'échéance d'inactivité pendant le combat.
+Les anciens navires sans échéance reçoivent au premier chargement le délai
+restant d'après leurs anciens compteurs ; leur ancienne durée de déchargement
+ne peut pas être reconstruite. Les rechargements suivants utilisent l'échéance.
 La plongée de fuite dure trois secondes supplémentaires et ne donne pas de butin.
 Le délai des navires normaux reste indépendant, dans le TOML.
 

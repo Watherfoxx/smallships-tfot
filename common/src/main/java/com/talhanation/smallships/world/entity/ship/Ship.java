@@ -98,6 +98,11 @@ public abstract class Ship extends Boat {
     int aiState;
     int aiStateTicks;
     int aiCombatIdleTicks;
+    long aiIdleDeadline = -1;
+    long aiDiveDeadline = -1;
+    long aiWreckDeadline = -1;
+    long aiLastExpiryTick = -1;
+    boolean aiCheckExpiryAfterLoad;
     double aiSurfaceY;
     GhostCombatHelm aiCombatHelm = new GhostCombatHelm();
     UUID aiCombatTargetId;
@@ -114,6 +119,9 @@ public abstract class Ship extends Boat {
 
     @Override
     public void tick() {
+        // Passengers have been restored by now, but physics has not yet ejected them.
+        if (!this.level().isClientSide && this.aiControlled
+                && PirateShipAi.expireBeforeTick(this, this.sunkenTime)) return;
         previousGhostPitch = renderedGhostPitch;
         renderedGhostPitch = this.getEntityData().get(GHOST_PITCH);
         super.tick();
@@ -134,9 +142,8 @@ public abstract class Ship extends Boat {
         if (this.isGhostShip() && this.isSunken()) this.setDamage(this.getAttributes().maxHealth);
 
         if(isSunken()){
-            if(!this.level().isClientSide && ++this.sunkenTime > (this.aiControlled
-                    ? com.talhanation.smallships.config.GhostShipsConfig.forShip(this).despawnSeconds * 20
-                    : SmallShipsConfig.Common.shipGeneralDespawnTimeSunken.get() * 20 * 60))
+            if(!this.level().isClientSide && !this.aiControlled && ++this.sunkenTime >
+                    SmallShipsConfig.Common.shipGeneralDespawnTimeSunken.get() * 20 * 60)
                 this.destroy(this.getCommandSenderWorld().damageSources().drown());
             else this.setDeltaMovement (getDeltaMovement().x, - 0.2D, getDeltaMovement().z);
         }
@@ -248,6 +255,11 @@ public abstract class Ship extends Boat {
         this.aiState = tag.getInt("PirateState");
         this.aiStateTicks = tag.getInt("PirateStateTicks");
         this.aiCombatIdleTicks = tag.getInt("PirateCombatIdleTicks");
+        this.aiIdleDeadline = tag.contains("GhostIdleDeadline") ? tag.getLong("GhostIdleDeadline") : -1;
+        this.aiDiveDeadline = tag.contains("GhostDiveDeadline") ? tag.getLong("GhostDiveDeadline") : -1;
+        this.aiWreckDeadline = tag.contains("GhostWreckDeadline") ? tag.getLong("GhostWreckDeadline") : -1;
+        this.aiCheckExpiryAfterLoad = true;
+        this.aiLastExpiryTick = -1;
         this.aiSurfaceY = tag.getDouble("PirateSurfaceY");
         if (this.aiControlled) {
             this.isLocked = true;
@@ -279,6 +291,9 @@ public abstract class Ship extends Boat {
         tag.putInt("PirateState", this.aiState);
         tag.putInt("PirateStateTicks", this.aiStateTicks);
         tag.putInt("PirateCombatIdleTicks", this.aiCombatIdleTicks);
+        tag.putLong("GhostIdleDeadline", this.aiIdleDeadline);
+        tag.putLong("GhostDiveDeadline", this.aiDiveDeadline);
+        tag.putLong("GhostWreckDeadline", this.aiWreckDeadline);
         tag.putDouble("PirateSurfaceY", this.aiSurfaceY);
     }
 
@@ -767,6 +782,10 @@ public abstract class Ship extends Boat {
     }
 
     public void setSunken(boolean sunken){
+        if (sunken && !this.isSunken() && this.isAiControlled() && !this.level().isClientSide) {
+            this.aiWreckDeadline = GhostExpiry.deadline(this.level().getGameTime(),
+                    com.talhanation.smallships.config.GhostShipsConfig.forShip(this).despawnSeconds, 0);
+        }
         this.entityData.set(SUNKEN, sunken);
         if (sunken && this.isAiControlled()) {
             this.setDamage(this.getAttributes().maxHealth);

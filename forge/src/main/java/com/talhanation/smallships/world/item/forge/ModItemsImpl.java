@@ -49,11 +49,12 @@ public class ModItemsImpl {
         register("cannon", () -> new CannonItem((new Item.Properties()).stacksTo(1)));
         register("cannon_ball", () -> new CannonBallItem((new Item.Properties()).stacksTo(16)));
 
+        register(GalleonEntity.ID, () -> new GalleonItem(new Item.Properties().stacksTo(1).durability(DEFAULT_GALLEON_DURABILITY)));
+
         for (Boat.Type type: Boat.Type.values()) {
             register(new ResourceLocation(type.getName()).getPath() + "_" + CogEntity.ID,  () -> new CogItem(type, new Item.Properties().stacksTo(1).durability(DEFAULT_COG_DURABILITY)));
             register(new ResourceLocation(type.getName()).getPath() + "_" + BriggEntity.ID,  () -> new BriggItem(type, new Item.Properties().stacksTo(1).durability(DEFAULT_BRIGG_DURABILITY)));
             register(new ResourceLocation(type.getName()).getPath() + "_" + GalleyEntity.ID,  () -> new GalleyItem(type, new Item.Properties().stacksTo(1).durability(DEFAULT_GALLEY_DURABILITY)));
-            register(new ResourceLocation(type.getName()).getPath() + "_" + GalleonEntity.ID, () -> new GalleonItem(type, new Item.Properties().stacksTo(1).durability(DEFAULT_GALLEON_DURABILITY)));
             register(new ResourceLocation(type.getName()).getPath() + "_" + DrakkarEntity.ID,  () -> new DrakkarItem(type, new Item.Properties().stacksTo(1).durability(DEFAULT_DRAKKAR_DURABILITY)));
             register(new ResourceLocation(type.getName()).getPath() + "_" + RowBoatEntity.ID,  () -> new RowBoatItem(type, new Item.Properties().stacksTo(1).durability(DEFAULT_ROWBOAT_DURABILITY)));
         }

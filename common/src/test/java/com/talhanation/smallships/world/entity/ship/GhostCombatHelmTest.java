@@ -5,6 +5,24 @@ import java.util.Random;
 
 public final class GhostCombatHelmTest {
     public static void main(String[] args) {
+        long idleDeadline = GhostExpiry.deadline(1000, 20, 0);
+        check(!GhostExpiry.shouldDiscard(1399, true, false, false, false, idleDeadline, -1, -1),
+                "resume before expiration keeps the ship");
+        check(GhostExpiry.shouldDiscard(2000, true, false, false, false, idleDeadline, -1, -1),
+                "unloaded ship expires before combat can refresh it");
+        check(!GhostExpiry.shouldDiscard(1400, false, false, false, false, idleDeadline, -1, -1),
+                "continuously loaded idle ship gets its dive animation");
+        check(GhostExpiry.shouldDiscard(2000, true, false, false, true, idleDeadline, 1460, -1),
+                "unloaded dive expires");
+        check(GhostExpiry.shouldDiscard(2000, true, true, false, false, -1, -1, 1600),
+                "expired reloaded wreck is removed even if loot was never dropped");
+        check(!GhostExpiry.shouldDiscard(1000, false, true, false, false, -1, -1, 1000),
+                "zero-delay live sinking can drop rewards once");
+        check(GhostExpiry.shouldDiscard(1001, false, true, true, false, -1, -1, 1000),
+                "zero-delay wreck expires after rewards");
+        check(GhostExpiry.deadline(1000, 30, 200) == 1400, "legacy wreck preserves remaining duration");
+        check(GhostExpiry.deadline(1000, 30, 900) == 1000, "already overdue legacy wreck");
+        check(!GhostExpiry.expired(2000, -1), "missing deadline needs migration");
         Random random = new Random(7);
         var helm = new GhostCombatHelm();
         helm.tick(input(0, 0, 0, 5, 0, false), random::nextInt);
